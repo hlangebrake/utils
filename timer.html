@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Timer</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --fg: #000000;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: Arial, Helvetica, sans-serif;
+    }
+
+    body {
+      display: flex;
+      align-items: stretch;
+      justify-content: stretch;
+      transition: background-color 0.15s linear, color 0.15s linear;
+    }
+
+    .app {
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 0;
+    }
+
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 1.2vw;
+      padding: 1.2vw;
+      min-height: 12vh;
+    }
+
+    .controls input {
+      width: 10vw;
+      min-width: 90px;
+      font-size: clamp(24px, 3vw, 42px);
+      text-align: center;
+      border: 0.18em solid currentColor;
+      background: transparent;
+      color: inherit;
+      padding: 0.35em 0.2em;
+      outline: none;
+    }
+
+    .controls input::-webkit-outer-spin-button,
+    .controls input::-webkit-inner-spin-button {
+      -webkit-appearance: none;
+      margin: 0;
+    }
+
+    .controls input[type="number"] {
+      appearance: textfield;
+      -moz-appearance: textfield;
+    }
+
+    .controls button {
+      font-size: clamp(24px, 3vw, 42px);
+      border: 0.18em solid currentColor;
+      background: transparent;
+      color: inherit;
+      padding: 0.35em 0.8em;
+      cursor: pointer;
+    }
+
+    .display {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: clamp(80px, 24vw, 34vh);
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+      user-select: none;
+      text-align: center;
+      padding: 1vh 1vw 2vh;
+    }
+
+    .running .controls {
+      display: none;
+    }
+
+    .flash-a {
+      --bg: #000000;
+      --fg: #ffffff;
+    }
+
+    .flash-b {
+      --bg: #ffffff;
+      --fg: #000000;
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <div class="controls">
+      <input id="hours" type="number" min="0" step="1" value="0" aria-label="Stunden" />
+      <input id="minutes" type="number" min="0" max="59" step="1" value="0" aria-label="Minuten" />
+      <input id="seconds" type="number" min="0" max="59" step="1" value="0" aria-label="Sekunden" />
+      <button id="startBtn" type="button">START</button>
+    </div>
+    <div class="display" id="display">00:00:00</div>
+  </div>
+
+  <script>
+    const app = document.getElementById('app');
+    const display = document.getElementById('display');
+    const hoursInput = document.getElementById('hours');
+    const minutesInput = document.getElementById('minutes');
+    const secondsInput = document.getElementById('seconds');
+    const startBtn = document.getElementById('startBtn');
+
+    let countdownInterval = null;
+    let flashInterval = null;
+    let endTime = null;
+
+    function clamp(value, min, max) {
+      return Math.min(Math.max(value, min), max);
+    }
+
+    function sanitizeInputs() {
+      const h = Math.max(0, parseInt(hoursInput.value || '0', 10) || 0);
+      const m = clamp(parseInt(minutesInput.value || '0', 10) || 0, 0, 59);
+      const s = clamp(parseInt(secondsInput.value || '0', 10) || 0, 0, 59);
+
+      hoursInput.value = String(h);
+      minutesInput.value = String(m);
+      secondsInput.value = String(s);
+
+      return h * 3600 + m * 60 + s;
+    }
+
+    function formatTime(totalSeconds) {
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      return [hours, minutes, seconds]
+        .map(v => String(v).padStart(2, '0'))
+        .join(':');
+    }
+
+    function updateDisplay(totalSeconds) {
+      display.textContent = formatTime(totalSeconds);
+    }
+
+    function stopFlashing() {
+      if (flashInterval) {
+        clearInterval(flashInterval);
+        flashInterval = null;
+      }
+      document.body.classList.remove('flash-a', 'flash-b');
+    }
+
+    function startFlashing() {
+      stopFlashing();
+      let toggle = false;
+      document.body.classList.add('flash-a');
+      flashInterval = setInterval(() => {
+        toggle = !toggle;
+        document.body.classList.toggle('flash-a', toggle);
+        document.body.classList.toggle('flash-b', !toggle);
+      }, 250);
+    }
+
+    function stopCountdown() {
+      if (countdownInterval) {
+        clearInterval(countdownInterval);
+        countdownInterval = null;
+      }
+    }
+
+    function tick() {
+      const remainingMs = endTime - Date.now();
+      const remainingSeconds = Math.max(0, Math.ceil(remainingMs / 1000));
+      updateDisplay(remainingSeconds);
+
+      if (remainingMs <= 0) {
+        stopCountdown();
+        updateDisplay(0);
+        startFlashing();
+      }
+    }
+
+    function startTimer() {
+      stopCountdown();
+      stopFlashing();
+
+      const totalSeconds = sanitizeInputs();
+      updateDisplay(totalSeconds);
+
+      if (totalSeconds <= 0) {
+        app.classList.add('running');
+        startFlashing();
+        return;
+      }
+
+      endTime = Date.now() + totalSeconds * 1000;
+      app.classList.add('running');
+      tick();
+      countdownInterval = setInterval(tick, 100);
+    }
+
+    [hoursInput, minutesInput, secondsInput].forEach(input => {
+      input.addEventListener('input', () => {
+        stopFlashing();
+        stopCountdown();
+        updateDisplay(sanitizeInputs());
+      });
+    });
+
+    startBtn.addEventListener('click', startTimer);
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        startTimer();
+      }
+    });
+
+    updateDisplay(sanitizeInputs());
+  </script>
+</body>
+</html>
